@@ -27,15 +27,65 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           yes | sdkmanager --licenses || true
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x android/gradlew
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Prepare Android project if missing
+        run: |
+          if [ -f "android/gradlew" ]; then
+            echo "Found android/gradlew"
+          elif [ -f "gradlew" ]; then
+            mkdir -p /tmp/root_android_check
+            echo "Found root gradlew"
+          else
+            if [ ! -f "package.json" ]; then
+              cat <<'EOF' > package.json
+          {
+            "name": "camera-target-app",
+            "version": "1.0.0",
+            "private": true
+          }
+          EOF
+            fi
+
+            mkdir -p www
+            if [ -f "index.html" ] && [ ! -f "www/index.html" ]; then
+              cp -r . www/ 2>/dev/null || true
+            fi
+
+            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npx cap init "Camera Target" "com.example.cameratarget" --web-dir=www || true
+            npx cap add android
+            npx cap sync android
+          fi
+
+      - name: Ensure CAMERA permission in AndroidManifest.xml
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
+            sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <application/' "$MANIFEST"
+          fi
 
       - name: Build Debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug
+        run: |
+          if [ -f "android/gradlew" ]; then
+            chmod +x android/gradlew
+            (cd android && ./gradlew assembleDebug)
+            APK_DIR="android/app/build/outputs/apk/debug"
+          elif [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+            APK_DIR="app/build/outputs/apk/debug"
+          else
+            echo "No gradlew found"
+            exit 1
+          fi
+          echo "APK_DIR=$APK_DIR" >> $GITHUB_ENV
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.APK_DIR }}/*.apk
