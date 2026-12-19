@@ -1,54 +1,63 @@
-name: Build AR Shooter APK
+name: Build AR Team Shooter APK
 
 on:
-  push:
-    branches: [ "main", "master" ]
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract AR_Shooter_Game_Capacitor.zip
+      - name: Extract ZIP automatically
         run: |
           rm -rf build_src
           mkdir -p build_src
-          unzip -o AR_Shooter_Game_Capacitor.zip -d build_src
+          ZIP_FILE=$(find . -maxdepth 3 -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No ZIP file found in repository!"
+            ls -la
+            exit 1
+          fi
+          echo "Found ZIP: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d build_src
 
-      - name: Set up Node.js 20
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
 
-      - name: Set up JDK 17
+      - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
 
-      - name: Install Capacitor & Generate Android Project
+      - name: Install dependencies & add Android platform
         working-directory: build_src
         run: |
           npm install
           npx cap add android
           cp android-snippets/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          cp android-snippets/MainActivity.java "$MAIN_ACT"
           npx cap sync android
 
       - name: Build Debug APK
         working-directory: build_src/android
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AR-Shooter-Game-Debug-APK
+          name: AR-Team-Shooter-Debug-APK
           path: build_src/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
