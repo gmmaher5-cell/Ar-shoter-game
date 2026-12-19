@@ -32,31 +32,49 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Prepare Android project if missing
+      - name: Prepare Android project
         run: |
-          if [ -f "android/gradlew" ]; then
-            echo "Found android/gradlew"
-          elif [ -f "gradlew" ]; then
-            mkdir -p /tmp/root_android_check
-            echo "Found root gradlew"
-          else
+          mkdir -p www
+          if [ -f "index.html" ]; then
+            cp -r . www/ 2>/dev/null || true
+          elif [ ! -f "www/index.html" ]; then
+            cat <<'EOF' > www/index.html
+          <!doctype html>
+          <html lang="ar" dir="rtl">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width,initial-scale=1" />
+            <title>AR Shooter Game</title>
+            <style>
+              body { margin:0; font-family:system-ui; background:#0f172a; color:#f8fafc; display:grid; place-items:center; height:100vh; }
+              .box { text-align:center; padding:24px; }
+              button { padding:14px 28px; font-size:18px; border:0; border-radius:12px; background:#ef4444; color:#fff; }
+            </style>
+          </head>
+          <body>
+            <div class="box">
+              <h1>AR Shooter Game</h1>
+              <p>ارفع ملفات التطبيق داخل المستودع لتفعيل الكاميرا والتصويب.</p>
+              <button onclick="alert('جاهز')">START GAME</button>
+            </div>
+          </body>
+          </html>
+          EOF
+          fi
+
+          if [ ! -f "android/gradlew" ]; then
             if [ ! -f "package.json" ]; then
               cat <<'EOF' > package.json
           {
-            "name": "camera-target-app",
+            "name": "ar-shooter-game",
             "version": "1.0.0",
             "private": true
           }
           EOF
             fi
 
-            mkdir -p www
-            if [ -f "index.html" ] && [ ! -f "www/index.html" ]; then
-              cp -r . www/ 2>/dev/null || true
-            fi
-
-            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
-            npx cap init "Camera Target" "com.example.cameratarget" --web-dir=www || true
+            npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+            npx cap init "AR Shooter Game" "com.gmmah.arshooter" --web-dir=www
             npx cap add android
             npx cap sync android
           fi
@@ -74,13 +92,10 @@ jobs:
             chmod +x android/gradlew
             (cd android && ./gradlew assembleDebug)
             APK_DIR="android/app/build/outputs/apk/debug"
-          elif [ -f "gradlew" ]; then
+          else
             chmod +x gradlew
             ./gradlew assembleDebug
             APK_DIR="app/build/outputs/apk/debug"
-          else
-            echo "No gradlew found"
-            exit 1
           fi
           echo "APK_DIR=$APK_DIR" >> $GITHUB_ENV
 
